@@ -1420,6 +1420,78 @@ def extra_functionality(
         custom_extra_functionality(n, snapshots, snakemake)
 
 
+def store_unassigned_duals(n: pypsa.Network) -> None:
+    """
+    Store shadow prices of scalar constraints that PyPSA does not map to the
+    network, so that they are kept in the solved network.
+
+    PyPSA keeps nodal prices, time-dependent duals with a placeholder and the
+    duals of GlobalConstraint components. Duals of constraints without a
+    snapshot dimension are otherwise dropped, e.g. those of custom constraints
+    like `solid_biomass_limit` or of component limits like `Generator-e_sum_max`.
+    They are stored as follows:
+
+    - Constraints over a single component dimension (e.g. 'Generator-e_sum_max'
+      or 'Generator-p_nom-upper') become a static column 'mu_<attribute>' of
+      that component, e.g. `n.generators.mu_e_sum_max`.
+    - All other scalar constraints become GlobalConstraint rows of type
+      'custom' with the dual in `mu`, named after the constraint (and its
+      coordinates for multi-dimensional constraints).
+
+    Constraints with a snapshot dimension are not stored here.
+    """
+    rows = {}
+    for name, con in n.model.constraints.items():
+        try:
+            dual = con.dual
+        except AttributeError:
+            continue
+        if dual is None or "snapshot" in dual.dims:
+            continue
+
+        prefix, _, suffix = name.partition("-")
+        if prefix == "GlobalConstraint" and suffix in n.global_constraints.index:
+            continue  # already assigned by PyPSA
+
+        try:
+            component = n.components[prefix]
+        except KeyError:
+            component = None
+        if (
+            component is not None
+            and component.name != "GlobalConstraint"
+            and dual.ndim == 1
+        ):
+            static = component.static
+            values = dual.to_series()
+            if values.index.isin(static.index).all():
+                # e.g. 'ext-p_nom-upper' -> 'mu_p_nom_upper'
+                attr = suffix.removeprefix("ext-").removeprefix("fix-")
+                column = "mu_" + attr.replace("-", "_")
+                static.loc[values.index, column] = values.values
+                continue
+
+        if dual.ndim == 0:
+            rows[name] = float(dual)
+        else:
+            for coords, value in dual.to_series().items():
+                coords = coords if isinstance(coords, tuple) else (coords,)
+                rows["-".join([name, *map(str, coords)])] = value
+
+    rows = {k: v for k, v in rows.items() if k not in n.global_constraints.index}
+    if rows:
+        n.add(
+            "GlobalConstraint",
+            list(rows),
+            type="custom",
+            mu=list(rows.values()),
+        )
+    logger.info(
+        "Stored %d shadow prices of custom scalar constraints as GlobalConstraints.",
+        len(rows),
+    )
+
+
 def check_objective_value(n: pypsa.Network, solving: dict, horizon: str) -> None:
     """
     Check if objective value matches expected value within tolerance.
@@ -1723,6 +1795,9 @@ if __name__ == "__main__":
 
     if status == SolverStatus.warning:
         raise RuntimeError("Solving status 'warning'. Discarding solution.")
+
+    if not rolling_horizon and getattr(n, "model", None) is not None:
+        store_unassigned_duals(n)
 
     n.meta["snakemake_config"] = dict(
         snakemake.config, wildcards=dict(snakemake.wildcards)

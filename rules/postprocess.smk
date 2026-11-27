@@ -199,6 +199,10 @@ rule make_summary:
         nodal_energy_balance=RESULTS + "csvs/nodal_energy_balance.csv",
         prices=RESULTS + "csvs/prices.csv",
         weighted_prices=RESULTS + "csvs/weighted_prices.csv",
+        nodal_weighted_prices=RESULTS + "csvs/nodal_weighted_prices.csv",
+        global_constraint_shadow_prices=RESULTS
+        + "csvs/global_constraint_shadow_prices.csv",
+        component_shadow_prices=RESULTS + "csvs/component_shadow_prices.csv",
         market_values=RESULTS + "csvs/market_values.csv",
         metrics=RESULTS + "csvs/metrics.csv",
         cumulative_costs=RESULTS + "csvs/cumulative_costs.csv",

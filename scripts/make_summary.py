@@ -68,6 +68,9 @@ OUTPUTS = [
     "curtailment",
     "prices",
     "weighted_prices",
+    "nodal_weighted_prices",
+    "global_constraint_shadow_prices",
+    "component_shadow_prices",
     "market_values",
     "nodal_costs",
     "nodal_capacities",
@@ -332,6 +335,104 @@ def calculate_weighted_prices(n: pypsa.Network) -> pd.Series:
         columns = {p: weighted_for(p) for p in n.investment_periods}
         return pd.DataFrame(columns).sort_index()
     return weighted_for(None).sort_index()
+
+
+@_loop_over_collection
+def calculate_nodal_weighted_prices(n: pypsa.Network) -> pd.Series:
+    """
+    Calculate load-weighted prices per bus.
+
+    Prices are weighted by the energy withdrawn from each bus in each
+    snapshot (loads, consuming links and storage charging), so that buses
+    without a load, e.g. solid biomass, get a weighted price too. Buses
+    without any withdrawal are omitted.
+    """
+    load = n.statistics.withdrawal(
+        groupby="bus", aggregate_time=False, aggregate_across_components=True
+    ).T
+    if load.columns.nlevels > 1:
+        load = load.T.groupby(level=-1).sum().T
+    price = n.buses_t.marginal_price.reindex(columns=load.columns)
+    weights = n.snapshot_weightings.generators
+
+    def weighted_for(period: int | None) -> pd.Series:
+        lo, pr, w = load, price, weights
+        if period is not None:
+            lo, pr, w = lo.loc[period], pr.loc[period], w.loc[period]
+        energy = lo.mul(w, axis=0).sum()
+        weighted = (lo * pr).mul(w, axis=0).sum() / energy.where(energy > 0)
+        weighted = weighted.dropna()
+        index = pd.MultiIndex.from_arrays(
+            [n.buses.carrier.reindex(weighted.index), weighted.index],
+            names=["carrier", "bus"],
+        )
+        return pd.Series(weighted.values, index=index).sort_index()
+
+    if n.has_investment_periods:
+        columns = {p: weighted_for(p) for p in n.investment_periods}
+        return pd.DataFrame(columns).sort_index()
+    return weighted_for(None)
+
+
+@_loop_over_collection
+def calculate_global_constraint_shadow_prices(n: pypsa.Network) -> pd.Series:
+    """
+    Shadow prices of all global constraints, including the custom constraints
+    stored by `solve_network.store_unassigned_duals` (type 'custom').
+    """
+    gc = n.global_constraints
+    if gc.empty:
+        return pd.Series(dtype=float)
+    index = pd.MultiIndex.from_arrays(
+        [gc.type.fillna(""), gc.index], names=["type", "constraint"]
+    )
+    return pd.Series(gc["mu"].values, index=index, dtype=float).sort_index()
+
+
+@_loop_over_collection
+def calculate_component_shadow_prices(n: pypsa.Network) -> pd.Series:
+    """
+    Shadow prices of component constraints.
+
+    Scalar duals stored as static columns 'mu_*' (e.g. 'mu_e_sum_max' of
+    biomass generators, 'mu_p_nom_upper' of potentials) are reported as they
+    are. Time-dependent duals (e.g. 'mu_upper' of dispatch limits) are
+    reported as their snapshot-weighted sum over the year, i.e. the annual
+    value per unit of capacity. Zero and missing values are omitted.
+    """
+    weights = n.snapshot_weightings.generators
+    parts = []
+    for c in n.components:
+        if c.name == "GlobalConstraint" or c.static.empty:
+            continue
+        carrier = c.static.get("carrier", pd.Series("", index=c.static.index))
+        for attr in [col for col in c.static.columns if col.startswith("mu_")]:
+            values = pd.to_numeric(c.static[attr], errors="coerce")
+            parts.append((c.name, attr, values, carrier))
+        for attr, df in c.dynamic.items():
+            if not attr.startswith("mu_") or df.empty:
+                continue
+            values = df.mul(weights, axis=0).sum()
+            parts.append((c.name, f"{attr} (annual sum)", values, carrier))
+
+    series = []
+    for component, attr, values, carrier in parts:
+        values = values[(values != 0) & values.notna()]
+        if values.empty:
+            continue
+        index = pd.MultiIndex.from_arrays(
+            [
+                [component] * len(values),
+                [attr] * len(values),
+                carrier.reindex(values.index).fillna("").values,
+                values.index,
+            ],
+            names=["component", "attribute", "carrier", "name"],
+        )
+        series.append(pd.Series(values.values, index=index))
+    if not series:
+        return pd.Series(dtype=float)
+    return pd.concat(series).sort_index()
 
 
 @_loop_over_collection
