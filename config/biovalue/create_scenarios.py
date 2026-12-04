@@ -76,6 +76,7 @@ VALUES = {
             dac=3.0e6,
             dac_heat=1.1,
             capture=2.5e6,
+            cement_capture=2.3e6,
         ),
         "pessimistic": dict(
             capture_eff=0.80,
@@ -83,6 +84,7 @@ VALUES = {
             dac=7.0e6,
             dac_heat=1.6,
             capture=4.0e6,
+            cement_capture=3.7e6,
         ),
     },
 }
@@ -131,6 +133,7 @@ def cost_rows(role: str, level: str) -> list[tuple]:
         ("direct air capture", "investment", v["dac"], "EUR/(tCO2/h)"),
         ("direct air capture", "heat-input", v["dac_heat"], "MWh_th/t_CO2"),
         ("biomass CHP capture", "investment", v["capture"], "EUR/(tCO2/h)"),
+        ("cement capture", "investment", v["cement_capture"], "EUR/(tCO2/h)"),
     ] + [(tech, param, v["capture_eff"], "per unit") for tech, param in CAPTURE_RATES]
 
 
