@@ -97,7 +97,6 @@ sector:
     2050: 0.0
   agriculture_machinery_electric_share: 0
   agriculture_machinery_oil_share: 1
-  shipping_hydrogen_liquefaction: true
   shipping_hydrogen_share:
     2050: 0.0
   shipping_methanol_share:
