@@ -138,3 +138,22 @@ def test_biomass_power(n, costs, spatial, technology_cc):
         * costs.at[technology_cc, "efficiency"]
         + 2000 * 0.4
     )
+
+
+def test_raise_max_to_min_capacity():
+    import pypsa
+
+    from scripts.prepare_network import raise_max_to_min_capacity
+
+    n = pypsa.Network()
+    n.add("Bus", "AC")
+    n.add(
+        "Generator",
+        ["wind", "solar"],
+        bus="AC",
+        p_nom_extendable=True,
+        p_nom_min=[244, 10],
+        p_nom_max=[221, 50],
+    )
+    raise_max_to_min_capacity(n)
+    assert n.generators.p_nom_max.tolist() == [244, 50]

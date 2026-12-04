@@ -42,6 +42,7 @@ from scripts.prepare_network import (
     apply_co2_budget_constraints,
     apply_temporal_aggregation,
     maybe_adjust_costs_and_potentials,
+    raise_max_to_min_capacity,
 )
 from scripts.prepare_network import main as prepare_network_for_solving
 from scripts.prepare_perfect_foresight import apply_phase_outs
@@ -133,6 +134,7 @@ if __name__ == "__main__":
     adjustments = params.adjustments
     maybe_adjust_costs_and_potentials(n, adjustments["electricity"], current_horizon)
     maybe_adjust_costs_and_potentials(n, adjustments["sector"], current_horizon)
+    raise_max_to_min_capacity(n)
 
     sanitize_custom_columns(n)
     sanitize_carriers(n, params.nice_names, params.tech_colors)

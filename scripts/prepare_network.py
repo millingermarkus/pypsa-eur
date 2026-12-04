@@ -93,6 +93,35 @@ def maybe_adjust_costs_and_potentials(
         modify_attribute(n, adjustments, investment_year, modification)
 
 
+def raise_max_to_min_capacity(n: pypsa.Network) -> None:
+    """
+    Raise the maximum capacity of extendable components to their minimum
+    capacity where the maximum is lower.
+
+    Scaling potentials down via adjustments can push p_nom_max below
+    p_nom_min, e.g. when existing renewable capacity exceeds a reduced
+    land-use potential, which makes the problem infeasible.
+    """
+    for c, attr in [
+        ("Generator", "p_nom"),
+        ("Link", "p_nom"),
+        ("Line", "s_nom"),
+        ("StorageUnit", "p_nom"),
+        ("Store", "e_nom"),
+    ]:
+        df = n.static(c)
+        if df.empty:
+            continue
+        too_low = df[f"{attr}_max"] < df[f"{attr}_min"]
+        if too_low.any():
+            logger.warning(
+                f"Raising {attr}_max to {attr}_min for {too_low.sum()} {c}(s) "
+                f"where the maximum was below the minimum: "
+                f"{', '.join(df.index[too_low][:10])}"
+            )
+            df.loc[too_low, f"{attr}_max"] = df.loc[too_low, f"{attr}_min"]
+
+
 def add_co2limit(
     n: pypsa.Network,
     co2_max: float | None = None,
