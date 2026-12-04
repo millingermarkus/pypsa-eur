@@ -200,6 +200,7 @@ rule make_summary:
         prices=RESULTS + "csvs/prices.csv",
         weighted_prices=RESULTS + "csvs/weighted_prices.csv",
         nodal_weighted_prices=RESULTS + "csvs/nodal_weighted_prices.csv",
+        fuel_prices=RESULTS + "csvs/fuel_prices.csv",
         global_constraint_shadow_prices=RESULTS
         + "csvs/global_constraint_shadow_prices.csv",
         component_shadow_prices=RESULTS + "csvs/component_shadow_prices.csv",

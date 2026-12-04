@@ -69,6 +69,7 @@ OUTPUTS = [
     "prices",
     "weighted_prices",
     "nodal_weighted_prices",
+    "fuel_prices",
     "global_constraint_shadow_prices",
     "component_shadow_prices",
     "market_values",
@@ -78,6 +79,39 @@ OUTPUTS = [
     "nodal_capacity_factors",
     "cumulative_costs",
 ]
+
+# bus carriers of fuels and feedstocks, reported in fuel_prices.csv
+FUEL_CARRIERS = [
+    # commodities
+    "oil",
+    "methanol",
+    "gas",
+    "H2",
+    "H2 liquid",
+    "NH3",
+    "biogas",
+    "solid biomass",
+    "solid biomass import",
+    "unsustainable bioliquids",
+    "municipal solid waste",
+    "coal",
+    "lignite",
+    "uranium",
+    # end uses
+    "kerosene for aviation",
+    "shipping oil",
+    "shipping methanol",
+    "H2 for shipping",
+    "land transport oil",
+    "agriculture machinery oil",
+    "naphtha for industry",
+    "industry methanol",
+    "gas for industry",
+    "coal for industry",
+    "solid biomass for industry",
+    "H2 for industry",
+]
+RENEWABLE_FUEL_SUFFIX = " renewable"
 
 
 def assign_carriers(n: pypsa.Network) -> None:
@@ -372,6 +406,60 @@ def calculate_nodal_weighted_prices(n: pypsa.Network) -> pd.Series:
         columns = {p: weighted_for(p) for p in n.investment_periods}
         return pd.DataFrame(columns).sort_index()
     return weighted_for(None)
+
+
+@_loop_over_collection
+def calculate_fuel_prices(n: pypsa.Network) -> pd.Series:
+    """
+    Calculate shadow prices of fuels across all regions.
+
+    For each fuel in `FUEL_CARRIERS` the result gives the load-weighted price
+    (weighted by the energy withdrawn from its buses, in EUR/MWh), the
+    time-averaged price over its buses (EUR/MWh) and the energy withdrawn
+    (TWh). Renewable fuel buses of the renewable liquid fuel tracking (suffix
+    ' renewable') are reported as separate fuels, e.g. 'oil renewable'. The
+    shadow price of the renewable liquid fuel share constraint (EUR/MWh) is
+    added as fuel 'renewable liquid fuel share'.
+    """
+    load = n.statistics.withdrawal(
+        groupby="bus", aggregate_time=False, aggregate_across_components=True
+    ).T
+    if load.columns.nlevels > 1:
+        load = load.T.groupby(level=-1).sum().T
+    buses = n.buses.index[n.buses.carrier.isin(FUEL_CARRIERS)]
+    fuel = n.buses.carrier[buses].where(
+        ~buses.str.endswith(RENEWABLE_FUEL_SUFFIX),
+        n.buses.carrier[buses] + RENEWABLE_FUEL_SUFFIX,
+    )
+    price = n.buses_t.marginal_price.reindex(columns=buses)
+    load = load.reindex(columns=buses, fill_value=0.0)
+    weights = n.snapshot_weightings.generators
+
+    def prices_for(period: int | None) -> pd.Series:
+        lo, pr, w = load, price, weights
+        if period is not None:
+            lo, pr, w = lo.loc[period], pr.loc[period], w.loc[period]
+        energy = lo.mul(w, axis=0).sum().groupby(fuel).sum()
+        cost = (lo * pr).mul(w, axis=0).sum().groupby(fuel).sum()
+        result = pd.DataFrame(
+            {
+                "load-weighted price": cost / energy.where(energy > 0),
+                "time-averaged price": pr.mean().groupby(fuel).mean(),
+                "withdrawal TWh": energy / 1e6,
+            }
+        )
+        result = result.stack().rename_axis(["fuel", "measure"])
+        gc = n.global_constraints
+        if "renewable_liquid_fuel_share" in gc.index:
+            result.loc[("renewable liquid fuel share", "shadow price")] = gc.at[
+                "renewable_liquid_fuel_share", "mu"
+            ]
+        return result.sort_index()
+
+    if n.has_investment_periods:
+        columns = {p: prices_for(p) for p in n.investment_periods}
+        return pd.DataFrame(columns).sort_index()
+    return prices_for(None)
 
 
 @_loop_over_collection
