@@ -1,0 +1,10 @@
+planning_horizon,technology,parameter,value,unit,source,further description
+all,direct air capture,investment,3000000.0,EUR/(tCO2/h),"biovalue_scenario_values.xlsx (carbon, optimistic)",
+all,direct air capture,heat-input,1.1,MWh_th/t_CO2,"biovalue_scenario_values.xlsx (carbon, optimistic)",
+all,biomass CHP capture,investment,2500000.0,EUR/(tCO2/h),"biovalue_scenario_values.xlsx (carbon, optimistic)",
+all,biomass CHP capture,capture_rate,0.95,per unit,"biovalue_scenario_values.xlsx (carbon, optimistic)",
+all,cement capture,capture_rate,0.95,per unit,"biovalue_scenario_values.xlsx (carbon, optimistic)",
+all,biogas CC,capture rate,0.95,per unit,"biovalue_scenario_values.xlsx (carbon, optimistic)",
+all,BtL,capture rate,0.95,per unit,"biovalue_scenario_values.xlsx (carbon, optimistic)",
+all,BioSNG,capture rate,0.95,per unit,"biovalue_scenario_values.xlsx (carbon, optimistic)",
+all,biomass-to-methanol,capture rate,0.95,per unit,"biovalue_scenario_values.xlsx (carbon, optimistic)",

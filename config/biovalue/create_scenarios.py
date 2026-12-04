@@ -2,42 +2,43 @@
 #
 # SPDX-License-Identifier: MIT
 """
-Create the biovalue scenarios from the run sets of pypsa-eur-sec (biovalue branch).
+Create the biovalue scenarios and their cost files.
 
-Writes ``config/biovalue/scenarios.yaml`` with one scenario per combination of
-run set, CO2 limit, sequestration potential and solid biomass limit, and one
-``config/biovalue/config.biovalue_<set>.yaml`` per run set that selects its
-scenarios via ``run.name``.
+Writes
 
-The technology scenarios follow Tables 2 and 3 of the biovalue paper:
+- ``config/biovalue/scenarios.yaml`` with one scenario per combination of
+  technology scenario, CO2 limit, sequestration potential and solid biomass
+  limit,
+- one ``config/biovalue/config.biovalue_<set>.yaml`` per technology scenario
+  that selects its scenarios via ``run.name``,
+- ``data/biovalue/costs_<role>_<level>.csv`` with the cost assumptions of each
+  role of biomass at optimistic and pessimistic level.
 
-=================================  ========  ===========  =======  ===============
-Technology scenario                run set   electricity  fuels    CCS
-=================================  ========  ===========  =======  ===============
-Optimistic                         base      optimistic   FT0/H20  CC3/CS0/high
-Restricted VRE, costly nuclear     PE        restricted   FT0/H20  CC3/CS0/high
-Costly fuel technologies           efuel     optimistic   FT2/H22  CC3/CS0/high
-Costly CCS                         ccs       optimistic   FT0/H20  CC0/CS2/low
-Pessimistic                        all       restricted   FT2/H22  CC0/CS2/low
-=================================  ========  ===========  =======  ===============
+The technology scenarios (Table 2 of the biovalue paper) combine an optimistic
+or pessimistic level for each of the three roles of biomass:
 
-Mapping to the configuration:
+===============================  =======  ===========  ===========  ===========
+Technology scenario              run set  electricity  fuels        carbon
+===============================  =======  ===========  ===========  ===========
+Optimistic                       base     optimistic   optimistic   optimistic
+Restricted VRE, costly nuclear   PE       pessimistic  optimistic   optimistic
+Costly fuel technologies         efuel    optimistic   pessimistic  optimistic
+Costly CCS                       ccs      optimistic   optimistic   pessimistic
+Pessimistic                      all      pessimistic  pessimistic  pessimistic
+===============================  =======  ===========  ===========  ===========
 
-- grid extension (x2 / none): ``electricity.transmission_limit`` v2.0 / v1.0
-- onshore wind and utility PV capacity per km2 (10 / 5 and 15 / 7 MW/km2):
-  ``adjustments.sector.factor`` on ``p_nom_max``, relative to the
-  ``capacity_per_sqkm`` in ``config/config.default.yaml``
-- nuclear investment (4315 / 6932 EUR/kW): ``data/biovalue/costs_NUC0.csv`` /
-  ``costs_NUC2.csv``
-- electrolysis, Fischer-Tropsch and DAC (``FT0/FT2``, ``H20/H22``,
-  ``CC3/CC0``): cost files in ``data/biovalue/``
-- CO2 sequestration cost (``CS0/CS2``): ``sector.co2_sequestration_cost``
-- capture efficiency (high 0.95 / low 0.8): ``sector.cc_fraction`` (SMR CC,
-  waste CHP CC, bioH2) and the capture rates of all other carbon capture
-  routes in ``data/biovalue/costs_CCeta_high.csv`` / ``costs_CCeta_low.csv``
-- ``Co2Lx``: ``co2_budget.upper[2050]``
-- ``seqN``: ``sector.co2_sequestration_potential[2050]``
-- ``solidN``: ``sector.solid_biomass_limit.limit`` (TWh)
+The values per role and level (Table 3) are in ``VALUES``, taken from
+``biovalue_scenario_values.xlsx`` (sheet 'Suggested values'). They enter the
+configuration as follows:
+
+- grid extension: ``electricity.transmission_limit``
+- onshore wind and utility PV capacity per km2: ``adjustments.sector.factor``
+  on ``p_nom_max``, relative to ``capacity_per_sqkm`` in
+  ``config/config.default.yaml``
+- CO2 sequestration cost: ``sector.co2_sequestration_cost``
+- capture efficiency: ``sector.cc_fraction`` (SMR CC, waste CHP CC, bioH2) and
+  the capture rates of all other carbon capture routes in the cost file
+- all other values: cost files in ``data/biovalue/``
 
 Usage (from the repository root)::
 
@@ -46,30 +47,54 @@ Usage (from the repository root)::
 
 from pathlib import Path
 
+import pandas as pd
 import yaml
 
 HERE = Path(__file__).parent
+ROOT = HERE.parent.parent
 DEFAULT_CONFIG = HERE.parent / "config.default.yaml"
+COST_DIR = ROOT / "data" / "biovalue"
 
-# Table 3, electricity provision
-ELECTRICITY = {
-    "optimistic": dict(lv=2.0, onwind=10, solar=15, nuclear="NUC0"),
-    "restricted": dict(lv=1.0, onwind=5, solar=7, nuclear="NUC2"),
+# Table 3 values per role of biomass and level (biovalue_scenario_values.xlsx)
+VALUES = {
+    "electricity": {
+        "optimistic": dict(lv=2.0, onwind=3.0, solar=5.1, nuclear=6000),
+        "pessimistic": dict(lv=1.0, onwind=1.0, solar=1.7, nuclear=10806),
+    },
+    "fuels": {
+        "optimistic": dict(
+            electrolysis=500, electrolysis_eff=0.75, ft=900, ft_eff=0.78
+        ),
+        "pessimistic": dict(
+            electrolysis=1509, electrolysis_eff=0.60, ft=1800, ft_eff=0.65
+        ),
+    },
+    "carbon": {
+        "optimistic": dict(
+            capture_eff=0.95,
+            sequestration=10,
+            dac=3.0e6,
+            dac_heat=1.1,
+            capture=2.5e6,
+        ),
+        "pessimistic": dict(
+            capture_eff=0.80,
+            sequestration=50,
+            dac=7.0e6,
+            dac_heat=1.6,
+            capture=4.0e6,
+        ),
+    },
 }
 
-# Table 2; run set names of the server configs config/biovalue/config.biovalue_<set>.yaml
+# Table 2: level of each role per technology scenario (run set)
 RUN_SETS = {
-    "base": dict(elec="optimistic", ft="FT0", h2="H20", cc="CC3", cs="CS0", eta="high"),
-    "PE": dict(elec="restricted", ft="FT0", h2="H20", cc="CC3", cs="CS0", eta="high"),
-    "efuel": dict(
-        elec="optimistic", ft="FT2", h2="H22", cc="CC3", cs="CS0", eta="high"
-    ),
-    "ccs": dict(elec="optimistic", ft="FT0", h2="H20", cc="CC0", cs="CS2", eta="low"),
-    "all": dict(elec="restricted", ft="FT2", h2="H22", cc="CC0", cs="CS2", eta="low"),
+    "base": dict(electricity="optimistic", fuels="optimistic", carbon="optimistic"),
+    "PE": dict(electricity="pessimistic", fuels="optimistic", carbon="optimistic"),
+    "efuel": dict(electricity="optimistic", fuels="pessimistic", carbon="optimistic"),
+    "ccs": dict(electricity="optimistic", fuels="optimistic", carbon="pessimistic"),
+    "all": dict(electricity="pessimistic", fuels="pessimistic", carbon="pessimistic"),
 }
-
-# Table 3, capture efficiency
-CAPTURE_EFFICIENCY = {"high": 0.95, "low": 0.8}
 
 # (Co2L relative to 1990, sequestration potential in Mt/a)
 CO2_SEQ = [(-0.1, 650), (0.0, 650), (0.0, 200), (0.1, 650)]
@@ -77,7 +102,58 @@ CO2_SEQ = [(-0.1, 650), (0.0, 650), (0.0, 200), (0.1, 650)]
 # solid biomass limits in TWh/a
 SOLID = [0, 50, 100, 150, 200, 250] + list(range(500, 3501, 250))
 
-SEQUESTRATION_COST = {"CS0": 10, "CS2": 50}
+# capture rate parameters of the carbon capture routes in the cost data
+CAPTURE_RATES = [
+    ("biomass CHP capture", "capture_rate"),
+    ("cement capture", "capture_rate"),
+    ("biogas CC", "capture rate"),
+    ("BtL", "capture rate"),
+    ("BioSNG", "capture rate"),
+    ("biomass-to-methanol", "capture rate"),
+]
+
+SOURCE = "biovalue_scenario_values.xlsx"
+
+
+def cost_rows(role: str, level: str) -> list[tuple]:
+    """Rows (technology, parameter, value, unit) of a role's cost file."""
+    v = VALUES[role][level]
+    if role == "electricity":
+        return [("nuclear", "investment", v["nuclear"], "EUR/kW_e")]
+    if role == "fuels":
+        return [
+            ("electrolysis", "investment", v["electrolysis"], "EUR/kW_e"),
+            ("electrolysis", "efficiency", v["electrolysis_eff"], "per unit"),
+            ("Fischer-Tropsch", "investment", v["ft"], "EUR/kW_FT"),
+            ("Fischer-Tropsch", "efficiency", v["ft_eff"], "per unit"),
+        ]
+    return [
+        ("direct air capture", "investment", v["dac"], "EUR/(tCO2/h)"),
+        ("direct air capture", "heat-input", v["dac_heat"], "MWh_th/t_CO2"),
+        ("biomass CHP capture", "investment", v["capture"], "EUR/(tCO2/h)"),
+    ] + [(tech, param, v["capture_eff"], "per unit") for tech, param in CAPTURE_RATES]
+
+
+def write_cost_files() -> None:
+    COST_DIR.mkdir(parents=True, exist_ok=True)
+    for role, levels in VALUES.items():
+        for level in levels:
+            rows = [
+                ("all", tech, param, value, unit, f"{SOURCE} ({role}, {level})", "")
+                for tech, param, value, unit in cost_rows(role, level)
+            ]
+            pd.DataFrame(
+                rows,
+                columns=[
+                    "planning_horizon",
+                    "technology",
+                    "parameter",
+                    "value",
+                    "unit",
+                    "source",
+                    "further description",
+                ],
+            ).to_csv(COST_DIR / f"costs_{role}_{level}.csv", index=False)
 
 
 def capacity_adjustments(onwind: float, solar: float) -> dict:
@@ -106,24 +182,20 @@ def co2_tag(value: float) -> str:
     return ("m" if value < 0 else "") + f"{abs(value):.1f}".replace(".", "p")
 
 
-def scenario(settings: dict, co2: float, seq: int, solid: int) -> dict:
-    elec = ELECTRICITY[settings["elec"]]
-    cost_files = (
-        [elec["nuclear"]]
-        + [settings[k] for k in ("ft", "h2", "cc")]
-        + [f"CCeta_{settings['eta']}"]
-    )
+def scenario(levels: dict, co2: float, seq: int, solid: int) -> dict:
+    elec = VALUES["electricity"][levels["electricity"]]
+    carbon = VALUES["carbon"][levels["carbon"]]
+    cost_files = [
+        f"data/biovalue/costs_{role}_{lvl}.csv" for role, lvl in levels.items()
+    ]
     return {
         "electricity": {"transmission_limit": f"v{elec['lv']:.1f}"},
         "co2_budget": {"upper": {2050: co2}},
-        "costs": {
-            "custom_cost_fn": ["data/custom_costs.csv"]
-            + [f"data/biovalue/costs_{f}.csv" for f in cost_files]
-        },
+        "costs": {"custom_cost_fn": ["data/custom_costs.csv"] + cost_files},
         "sector": {
             "co2_sequestration_potential": {2050: seq},
-            "co2_sequestration_cost": SEQUESTRATION_COST[settings["cs"]],
-            "cc_fraction": CAPTURE_EFFICIENCY[settings["eta"]],
+            "co2_sequestration_cost": carbon["sequestration"],
+            "cc_fraction": carbon["capture_eff"],
             "solid_biomass_limit": {"limit": solid},
         },
         "adjustments": capacity_adjustments(elec["onwind"], elec["solar"]),
@@ -136,14 +208,16 @@ class NoAliasDumper(yaml.SafeDumper):
 
 
 def main() -> None:
+    write_cost_files()
+
     scenarios = {}
     run_names = {}
-    for set_name, settings in RUN_SETS.items():
+    for set_name, levels in RUN_SETS.items():
         names = []
         for co2, seq in CO2_SEQ:
             for solid in SOLID:
                 name = f"{set_name}_co2{co2_tag(co2)}_seq{seq}_solid{solid}"
-                scenarios[name] = scenario(settings, co2, seq, solid)
+                scenarios[name] = scenario(levels, co2, seq, solid)
                 names.append(name)
         run_names[set_name] = names
 

@@ -1,0 +1,5 @@
+planning_horizon,technology,parameter,value,unit,source,further description
+all,electrolysis,investment,1509.0,EUR/kW_e,"biovalue_scenario_values.xlsx (fuels, pessimistic)",
+all,electrolysis,efficiency,0.6,per unit,"biovalue_scenario_values.xlsx (fuels, pessimistic)",
+all,Fischer-Tropsch,investment,1800.0,EUR/kW_FT,"biovalue_scenario_values.xlsx (fuels, pessimistic)",
+all,Fischer-Tropsch,efficiency,0.65,per unit,"biovalue_scenario_values.xlsx (fuels, pessimistic)",
