@@ -132,10 +132,11 @@ sector:
   use_electrolysis_waste_heat: 0.5
   use_methanation_waste_heat: 0.5
   # biomass supply and conversion
-  # solid biomass resolved at the 37 nodes without trade between regions
+  # solid biomass resolved at the 37 nodes, traded between neighbouring
+  # regions by road transport links (country-specific cost per MWh and km)
   biomass_spatial: true
   biomass_spatial_trade: false
-  biomass_transport: false
+  biomass_transport: true
   biomass_boiler: true
   biogas_upgrading_cc: true
   biomass_to_liquid: true
