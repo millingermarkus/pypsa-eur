@@ -1758,6 +1758,8 @@ if __name__ == "__main__":
         TerminationCondition.infeasible,
         TerminationCondition.infeasible_or_unbounded,
     ]:
+        if not snakemake.params.solving["options"].get("compute_infeasibilities", True):
+            raise RuntimeError(f"Solving status '{condition}'.")
         labels = n.model.compute_infeasibilities()
         logger.info(f"Labels:\n{labels}")
         n.model.print_infeasibilities()

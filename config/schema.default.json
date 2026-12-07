@@ -7015,6 +7015,11 @@
               "description": "Whether to keep LPs and MPS files after solving.",
               "type": "boolean"
             },
+            "compute_infeasibilities": {
+              "default": true,
+              "description": "Compute and log an irreducible infeasible subset (IIS) of constraints if the problem is infeasible. Can take as long as the solve itself for large models.",
+              "type": "boolean"
+            },
             "store_model": {
               "default": false,
               "description": "Store the linopy model to a NetCDF file after solving. Not supported with rolling_horizon. Not scenario-aware.",
@@ -10867,6 +10872,11 @@
         "keep_files": {
           "default": false,
           "description": "Whether to keep LPs and MPS files after solving.",
+          "type": "boolean"
+        },
+        "compute_infeasibilities": {
+          "default": true,
+          "description": "Compute and log an irreducible infeasible subset (IIS) of constraints if the problem is infeasible. Can take as long as the solve itself for large models.",
           "type": "boolean"
         },
         "store_model": {
@@ -16321,6 +16331,11 @@
             "keep_files": {
               "default": false,
               "description": "Whether to keep LPs and MPS files after solving.",
+              "type": "boolean"
+            },
+            "compute_infeasibilities": {
+              "default": true,
+              "description": "Compute and log an irreducible infeasible subset (IIS) of constraints if the problem is infeasible. Can take as long as the solve itself for large models.",
               "type": "boolean"
             },
             "store_model": {

@@ -1431,6 +1431,7 @@ solving:
         gas pipeline: 0.3
       fractional_last_unit_size: false
     keep_files: false
+    compute_infeasibilities: true
     store_model: false
     model_kwargs:
       solver_dir: ""

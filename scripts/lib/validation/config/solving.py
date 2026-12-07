@@ -190,6 +190,10 @@ class _SolvingOptionsConfig(BaseModel):
     keep_files: bool = Field(
         False, description="Whether to keep LPs and MPS files after solving."
     )
+    compute_infeasibilities: bool = Field(
+        True,
+        description="Compute and log an irreducible infeasible subset (IIS) of constraints if the problem is infeasible. Can take as long as the solve itself for large models.",
+    )
     store_model: bool = Field(
         False,
         description="Store the linopy model to a NetCDF file after solving. Not supported with rolling_horizon. Not scenario-aware.",

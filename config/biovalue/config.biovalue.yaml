@@ -201,6 +201,10 @@ industry:
   waste_to_energy: true
 
 solving:
+  options:
+    # infeasible scenarios (e.g. too low solid biomass limits) fail fast instead of
+    # spending the Gurobi time limit on an IIS
+    compute_infeasibilities: false
   solver:
     name: gurobi
     options: gurobi-biovalue
