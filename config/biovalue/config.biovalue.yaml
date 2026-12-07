@@ -166,6 +166,10 @@ sector:
   # industrial process heat; industrial_steam_heat_pumps: false
   industry_heat:
     enable: true
+    # all sectors endogenous, including pulp production (excluded by default), whose
+    # ~100 TWh/a solid biomass would otherwise be a fixed demand and make solid
+    # biomass limits below that infeasible
+    exclude_sectors: []
     technologies:
       "heat100-200":
       - solid biomass
