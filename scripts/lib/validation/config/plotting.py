@@ -716,6 +716,7 @@ _TECH_COLORS: dict[str, str] = {
     "services rural biomass boiler": "#c6cf98",
     "services urban decentral biomass boiler": "#dde5b5",
     "biomass to liquid": "#32CD32",
+    "biomass to liquid CC": "#228B22",
     "unsustainable solid biomass": "#998622",
     "unsustainable bioliquids": "#32CD32",
     "electrobiofuels": "#ff0000",
