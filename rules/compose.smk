@@ -95,6 +95,12 @@ def get_compose_inputs(w):
                 if cfg["biomass"]["feedstocks"]["enable"]
                 else []
             ),
+            biomass_import_supply_curves=(
+                sector["solid_biomass_import"]["global_supply_curve"]["file"]
+                if sector["solid_biomass_import"]["enable"]
+                and sector["solid_biomass_import"]["global_supply_curve"]["enable"]
+                else []
+            ),
             h2_cavern=(
                 resources("salt_cavern_potentials.csv")
                 if sector["hydrogen_underground_storage"]

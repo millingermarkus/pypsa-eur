@@ -1184,6 +1184,17 @@ sector:
       step_size: 277.8
       n_steps: 18
       price_increment: 0.9
+    global_supply_curve:
+      enable: false
+      file: data/gtm_biomass/import_supply_curves.csv
+      option: pooled_no_credit
+      import_share:
+        2030: 0.1
+        2040: 0.1
+        2050: 0.1
+      energy_density: 2.4
+      usd_to_eur: 1.09
+      supply_chain_cost: 0.0
   renewable_liquid_fuel_share:
     enable: false
     share: 0.0

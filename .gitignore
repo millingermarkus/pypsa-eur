@@ -54,6 +54,7 @@ data/gas_network/scigrid-gas/
 data/costs_*.csv
 !/data/custom_costs.csv
 !/data/biovalue/
+!/data/gtm_biomass/
 
 dask-worker-space/
 publications.jrc.ec.europa.eu/

@@ -4297,6 +4297,112 @@ def biomass_import_supply_curve(
     return tiers.query("amount > 0")
 
 
+def global_biomass_import_tiers(
+    curves: pd.DataFrame, config: dict, investment_year: int, nyears: float = 1
+) -> pd.DataFrame:
+    """
+    Build import tiers with forest-carbon emissions from a world supply curve.
+
+    Each tier of the world supply curve is scaled by the import share of the
+    investment year. The forest-carbon emissions are the change in carbon stocks
+    relative to a world without bioenergy, including the harvested carbon. They
+    add to biomass use that is carbon neutral at combustion.
+
+    Parameters
+    ----------
+    curves : pd.DataFrame
+        World supply outside Europe with columns option, year, tier,
+        supply_million_m3 (per year), price_usd2010_per_m3 and
+        emissions_tco2_per_m3.
+    config : dict
+        Settings of `sector.solid_biomass_import.global_supply_curve`.
+    investment_year : int
+        Planning horizon.
+    nyears : float
+        Number of years for which to scale the supply.
+
+    Returns
+    -------
+    pd.DataFrame
+        Tiers with columns amount (MWh), price (EUR/MWh) and emissions
+        (tCO2/MWh). Empty if the import share is zero.
+    """
+    curve = curves[curves.option == config["option"]]
+    if curve.empty:
+        raise ValueError(
+            f"Biomass import supply curve '{config['option']}' not found. "
+            f"Available: {sorted(curves.option.unique())}."
+        )
+    curve = curve[curve.year == investment_year].set_index("tier")
+    if curve.empty:
+        raise ValueError(
+            f"Biomass import supply curve '{config['option']}' has no data for "
+            f"{investment_year}."
+        )
+
+    share = get(config["import_share"], investment_year)
+    energy_density = config["energy_density"]
+    tiers = pd.DataFrame(
+        {
+            "amount": curve.supply_million_m3 * 1e6 * energy_density * share * nyears,
+            "price": curve.price_usd2010_per_m3 * config["usd_to_eur"] / energy_density
+            + config["supply_chain_cost"],
+            "emissions": curve.emissions_tco2_per_m3 / energy_density,
+        }
+    )
+    return tiers.query("amount > 0")
+
+
+def add_global_biomass_import_tiers(n: pypsa.Network, tiers: pd.DataFrame) -> None:
+    """
+    Add import tiers, each with its own forest-carbon emissions.
+
+    Each tier is a store on its own bus, linked to the European import bus. The
+    links book the forest-carbon emissions to the atmosphere.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network with the buses 'EU solid biomass import' and 'co2 atmosphere'.
+    tiers : pd.DataFrame
+        Tiers from `global_biomass_import_tiers`.
+    """
+    if tiers.empty:
+        return
+
+    names = "solid biomass import " + tiers.index.astype(str)
+    buses = "EU " + names
+
+    n.add("Carrier", "solid biomass import supply")
+    n.add(
+        "Bus",
+        buses,
+        location="EU",
+        carrier="solid biomass import supply",
+        unit="MWh_LHV",
+    )
+    n.add(
+        "Store",
+        names,
+        bus=buses,
+        carrier="solid biomass import",
+        e_nom=tiers.amount.values,
+        marginal_cost=tiers.price.values,
+        e_initial=tiers.amount.values,
+    )
+    n.add(
+        "Link",
+        names + " supply",
+        bus0=buses,
+        bus1="EU solid biomass import",
+        bus2="co2 atmosphere",
+        carrier="solid biomass import supply",
+        efficiency=1.0,
+        efficiency2=tiers.emissions.values,
+        p_nom=np.inf,
+    )
+
+
 def add_biomass(
     n: pypsa.Network,
     costs: pd.DataFrame,
@@ -4308,6 +4414,8 @@ def add_biomass(
     transport_corridors: pd.DataFrame | None = None,
     nyears: float = 1,
     biomass_feedstocks_file: str | None = None,
+    biomass_import_supply_curves_file: str | None = None,
+    current_horizon: int | None = None,
 ) -> None:
     """
     Add biomass-related components to the PyPSA network.
@@ -4347,6 +4455,11 @@ def add_biomass(
         Path to CSV file with potentials and costs per biomass feedstock. If
         given, one generator per feedstock replaces the single biogas and
         solid biomass generators.
+    biomass_import_supply_curves_file : str, optional
+        Path to CSV file with world biomass supply curves. Required if
+        `solid_biomass_import.global_supply_curve` is enabled.
+    current_horizon : int, optional
+        Planning horizon, selects the year of the world supply curve.
 
     Returns
     -------
@@ -4460,12 +4573,16 @@ def add_biomass(
             "upstream_emissions_factor"
         ]
 
-        logger.info(
-            "Adding biomass import with cost %.2f EUR/MWh, a limit of %.2f TWh, and embedded emissions of %.2f%%",
-            biomass_import_price,
-            options["solid_biomass_import"]["max_amount"],
-            biomass_import_upstream_emissions * 100,
-        )
+        global_curve = options["solid_biomass_import"].get("global_supply_curve", {})
+        use_global_curve = global_curve.get("enable", False)
+
+        if not use_global_curve:
+            logger.info(
+                "Adding biomass import with cost %.2f EUR/MWh, a limit of %.2f TWh, and embedded emissions of %.2f%%",
+                biomass_import_price,
+                options["solid_biomass_import"]["max_amount"],
+                biomass_import_upstream_emissions * 100,
+            )
 
         n.add("Carrier", "solid biomass import")
 
@@ -4477,7 +4594,23 @@ def add_biomass(
         )
 
         supply_curve = options["solid_biomass_import"].get("supply_curve", {})
-        if supply_curve.get("enable", False):
+        if use_global_curve:
+            tiers = global_biomass_import_tiers(
+                curves=pd.read_csv(biomass_import_supply_curves_file),
+                config=global_curve,
+                investment_year=current_horizon,
+                nyears=nyears,
+            )
+            logger.info(
+                "Adding world biomass supply curve '%s' for %s with %d tiers and "
+                "%.2f TWh of imports in total.",
+                global_curve["option"],
+                current_horizon,
+                len(tiers),
+                tiers.amount.sum() / 1e6,
+            )
+            add_global_biomass_import_tiers(n, tiers)
+        elif supply_curve.get("enable", False):
             domestic = (
                 biomass_potentials.reindex(
                     columns=["solid biomass", "biogas", "municipal solid waste"],
@@ -7726,6 +7859,17 @@ def main(
         )
 
     if options["biomass"]:
+        biomass_import = options["solid_biomass_import"]
+        if (
+            foresight == "perfect"
+            and biomass_import["enable"]
+            and biomass_import["global_supply_curve"]["enable"]
+        ):
+            # stacked networks keep the store sizes of the first horizon
+            raise NotImplementedError(
+                "sector.solid_biomass_import.global_supply_curve does not support "
+                "perfect foresight, since the import amounts change per horizon."
+            )
         add_biomass(
             n=n,
             costs=costs,
@@ -7737,6 +7881,11 @@ def main(
             transport_corridors=corridors["biomass"],
             nyears=nyears,
             biomass_feedstocks_file=getattr(inputs, "biomass_feedstocks", None) or None,
+            biomass_import_supply_curves_file=getattr(
+                inputs, "biomass_import_supply_curves", None
+            )
+            or None,
+            current_horizon=current_horizon,
         )
 
     if (

@@ -480,6 +480,7 @@ plotting:
     solid biomass: "#baa741"
     municipal solid waste: "#91ba41"
     solid biomass import: "#d5ca8d"
+    solid biomass import supply: "#d5ca8d"
     solid biomass transport: "#baa741"
     solid biomass for industry: "#7a6d26"
     solid biomass for industry CC: "#47411c"

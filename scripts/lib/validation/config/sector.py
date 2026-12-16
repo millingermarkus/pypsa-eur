@@ -10,7 +10,7 @@ See docs in https://pypsa-eur.readthedocs.io/en/latest/configuration/#sector_cf
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from scripts.lib.validation.config._base import ConfigModel
 
@@ -384,6 +384,51 @@ class _SolidBiomassImportSupplyCurveConfig(BaseModel):
     )
 
 
+class _SolidBiomassGlobalSupplyCurveConfig(BaseModel):
+    """Configuration for `sector.solid_biomass_import.global_supply_curve` settings."""
+
+    enable: bool = Field(
+        False,
+        description="Use a share of a world supply curve for woody biomass, with forest-carbon emissions per tier. Not available with perfect foresight.",
+    )
+    file: str = Field(
+        "data/gtm_biomass/import_supply_curves.csv",
+        description="CSV file with the world supply outside Europe by option, year and tier (million m3/a, 2010 USD/m3, tCO2/m3).",
+    )
+    option: str = Field(
+        "pooled_no_credit",
+        description="Supply curve in `file`. `low_start`: scenarios with low biomass demand in 2020, more forest carbon than without bioenergy (negative emissions). `high_start`: scenarios with high demand in 2020, less forest carbon (positive emissions). `pooled`: both, the cheap tiers from `low_start` and the expensive ones from `high_start`. `low_start_no_credit` and `pooled_no_credit` set negative emissions to zero.",
+    )
+    import_share: float | dict[int, float] = Field(
+        default_factory=lambda: {2030: 0.1, 2040: 0.1, 2050: 0.1},
+        description="Share of the world supply outside Europe available for import, as a single value or per planning horizon. Zero disables imports in that horizon. Horizons between the given years are interpolated.",
+    )
+    energy_density: float = Field(
+        2.4,
+        gt=0,
+        description="Energy content of wood (MWh_LHV per solid m3). 2.4 matches the 0.243 tC/m3 of the Global Timber Model with the 0.1 tC/MWh of 'solid biomass' in the cost data.",
+    )
+    usd_to_eur: float = Field(
+        1.09,
+        gt=0,
+        description="Conversion from 2010 USD to the currency year of the cost data. 1.09 gives EUR2025, the currency year of technology-data: 2010 exchange rate (1.3257 USD/EUR) and 44.4 % inflation from 2010 to 2025 (Eurostat HICP for the EEA, as in technology-data).",
+    )
+    supply_chain_cost: float = Field(
+        0.0,
+        ge=0,
+        description="Cost added to all tiers for processing and transport to Europe (currency/MWh).",
+    )
+
+    @model_validator(mode="after")
+    def check_import_share(self):
+        """Shares must lie between zero and one."""
+        shares = self.import_share
+        values = shares.values() if isinstance(shares, dict) else [shares]
+        if not values or not all(0 <= v <= 1 for v in values):
+            raise ValueError("`import_share` needs values between 0 and 1.")
+        return self
+
+
 class _SolidBiomassImportConfig(BaseModel):
     """Configuration for `sector.solid_biomass_import` settings."""
 
@@ -397,12 +442,27 @@ class _SolidBiomassImportConfig(BaseModel):
         1390, description="Maximum solid biomass import potential (TWh)."
     )
     upstream_emissions_factor: float = Field(
-        0.1, description="Upstream emissions of solid biomass imports."
+        0.1,
+        description="Upstream emissions of solid biomass imports as a share of the CO2 content. Added to the forest-carbon emissions of `global_supply_curve`.",
     )
     supply_curve: _SolidBiomassImportSupplyCurveConfig = Field(
         default_factory=_SolidBiomassImportSupplyCurveConfig,
         description="Stepped import supply curve. If enabled, it replaces the single import tier defined by `price` and `max_amount`; `price` is the price of the first tier.",
     )
+    global_supply_curve: _SolidBiomassGlobalSupplyCurveConfig = Field(
+        default_factory=_SolidBiomassGlobalSupplyCurveConfig,
+        description="World supply curve with forest-carbon emissions. If enabled, it replaces `price`, `max_amount` and `supply_curve`.",
+    )
+
+    @model_validator(mode="after")
+    def check_single_supply_curve(self):
+        """Only one of the supply curves can be used."""
+        if self.supply_curve.enable and self.global_supply_curve.enable:
+            raise ValueError(
+                "Enable either `supply_curve` or `global_supply_curve` of "
+                "`solid_biomass_import`, not both."
+            )
+        return self
 
 
 class _BiomassPowerConfig(BaseModel):

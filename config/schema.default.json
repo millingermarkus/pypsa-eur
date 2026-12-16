@@ -6571,7 +6571,7 @@
             },
             "upstream_emissions_factor": {
               "default": 0.1,
-              "description": "Upstream emissions of solid biomass imports.",
+              "description": "Upstream emissions of solid biomass imports as a share of the CO2 content. Added to the forest-carbon emissions of `global_supply_curve`.",
               "type": "number"
             },
             "supply_curve": {
@@ -6603,6 +6603,58 @@
                 "price_increment": {
                   "default": 0.9,
                   "description": "Price increase per tier (currency/MWh). 0.9 EUR/MWh corresponds to 0.25 EUR/GJ.",
+                  "minimum": 0,
+                  "type": "number"
+                }
+              }
+            },
+            "global_supply_curve": {
+              "description": "Configuration for `sector.solid_biomass_import.global_supply_curve` settings.",
+              "properties": {
+                "enable": {
+                  "default": false,
+                  "description": "Use a share of a world supply curve for woody biomass, with forest-carbon emissions per tier. Not available with perfect foresight.",
+                  "type": "boolean"
+                },
+                "file": {
+                  "default": "data/gtm_biomass/import_supply_curves.csv",
+                  "description": "CSV file with the world supply outside Europe by option, year and tier (million m3/a, 2010 USD/m3, tCO2/m3).",
+                  "type": "string"
+                },
+                "option": {
+                  "default": "pooled_no_credit",
+                  "description": "Supply curve in `file`. `low_start`: scenarios with low biomass demand in 2020, more forest carbon than without bioenergy (negative emissions). `high_start`: scenarios with high demand in 2020, less forest carbon (positive emissions). `pooled`: both, the cheap tiers from `low_start` and the expensive ones from `high_start`. `low_start_no_credit` and `pooled_no_credit` set negative emissions to zero.",
+                  "type": "string"
+                },
+                "import_share": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "additionalProperties": {
+                        "type": "number"
+                      },
+                      "type": "object"
+                    }
+                  ],
+                  "description": "Share of the world supply outside Europe available for import, as a single value or per planning horizon. Zero disables imports in that horizon. Horizons between the given years are interpolated."
+                },
+                "energy_density": {
+                  "default": 2.4,
+                  "description": "Energy content of wood (MWh_LHV per solid m3). 2.4 matches the 0.243 tC/m3 of the Global Timber Model with the 0.1 tC/MWh of 'solid biomass' in the cost data.",
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                "usd_to_eur": {
+                  "default": 1.09,
+                  "description": "Conversion from 2010 USD to the currency year of the cost data. 1.09 gives EUR2025, the currency year of technology-data: 2010 exchange rate (1.3257 USD/EUR) and 44.4 % inflation from 2010 to 2025 (Eurostat HICP for the EEA, as in technology-data).",
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                "supply_chain_cost": {
+                  "default": 0.0,
+                  "description": "Cost added to all tiers for processing and transport to Europe (currency/MWh).",
                   "minimum": 0,
                   "type": "number"
                 }
@@ -10525,6 +10577,58 @@
         }
       }
     },
+    "_SolidBiomassGlobalSupplyCurveConfig": {
+      "description": "Configuration for `sector.solid_biomass_import.global_supply_curve` settings.",
+      "properties": {
+        "enable": {
+          "default": false,
+          "description": "Use a share of a world supply curve for woody biomass, with forest-carbon emissions per tier. Not available with perfect foresight.",
+          "type": "boolean"
+        },
+        "file": {
+          "default": "data/gtm_biomass/import_supply_curves.csv",
+          "description": "CSV file with the world supply outside Europe by option, year and tier (million m3/a, 2010 USD/m3, tCO2/m3).",
+          "type": "string"
+        },
+        "option": {
+          "default": "pooled_no_credit",
+          "description": "Supply curve in `file`. `low_start`: scenarios with low biomass demand in 2020, more forest carbon than without bioenergy (negative emissions). `high_start`: scenarios with high demand in 2020, less forest carbon (positive emissions). `pooled`: both, the cheap tiers from `low_start` and the expensive ones from `high_start`. `low_start_no_credit` and `pooled_no_credit` set negative emissions to zero.",
+          "type": "string"
+        },
+        "import_share": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            }
+          ],
+          "description": "Share of the world supply outside Europe available for import, as a single value or per planning horizon. Zero disables imports in that horizon. Horizons between the given years are interpolated."
+        },
+        "energy_density": {
+          "default": 2.4,
+          "description": "Energy content of wood (MWh_LHV per solid m3). 2.4 matches the 0.243 tC/m3 of the Global Timber Model with the 0.1 tC/MWh of 'solid biomass' in the cost data.",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "usd_to_eur": {
+          "default": 1.09,
+          "description": "Conversion from 2010 USD to the currency year of the cost data. 1.09 gives EUR2025, the currency year of technology-data: 2010 exchange rate (1.3257 USD/EUR) and 44.4 % inflation from 2010 to 2025 (Eurostat HICP for the EEA, as in technology-data).",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "supply_chain_cost": {
+          "default": 0.0,
+          "description": "Cost added to all tiers for processing and transport to Europe (currency/MWh).",
+          "minimum": 0,
+          "type": "number"
+        }
+      }
+    },
     "_SolidBiomassImportConfig": {
       "description": "Configuration for `sector.solid_biomass_import` settings.",
       "properties": {
@@ -10545,7 +10649,7 @@
         },
         "upstream_emissions_factor": {
           "default": 0.1,
-          "description": "Upstream emissions of solid biomass imports.",
+          "description": "Upstream emissions of solid biomass imports as a share of the CO2 content. Added to the forest-carbon emissions of `global_supply_curve`.",
           "type": "number"
         },
         "supply_curve": {
@@ -10577,6 +10681,58 @@
             "price_increment": {
               "default": 0.9,
               "description": "Price increase per tier (currency/MWh). 0.9 EUR/MWh corresponds to 0.25 EUR/GJ.",
+              "minimum": 0,
+              "type": "number"
+            }
+          }
+        },
+        "global_supply_curve": {
+          "description": "Configuration for `sector.solid_biomass_import.global_supply_curve` settings.",
+          "properties": {
+            "enable": {
+              "default": false,
+              "description": "Use a share of a world supply curve for woody biomass, with forest-carbon emissions per tier. Not available with perfect foresight.",
+              "type": "boolean"
+            },
+            "file": {
+              "default": "data/gtm_biomass/import_supply_curves.csv",
+              "description": "CSV file with the world supply outside Europe by option, year and tier (million m3/a, 2010 USD/m3, tCO2/m3).",
+              "type": "string"
+            },
+            "option": {
+              "default": "pooled_no_credit",
+              "description": "Supply curve in `file`. `low_start`: scenarios with low biomass demand in 2020, more forest carbon than without bioenergy (negative emissions). `high_start`: scenarios with high demand in 2020, less forest carbon (positive emissions). `pooled`: both, the cheap tiers from `low_start` and the expensive ones from `high_start`. `low_start_no_credit` and `pooled_no_credit` set negative emissions to zero.",
+              "type": "string"
+            },
+            "import_share": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "type": "object"
+                }
+              ],
+              "description": "Share of the world supply outside Europe available for import, as a single value or per planning horizon. Zero disables imports in that horizon. Horizons between the given years are interpolated."
+            },
+            "energy_density": {
+              "default": 2.4,
+              "description": "Energy content of wood (MWh_LHV per solid m3). 2.4 matches the 0.243 tC/m3 of the Global Timber Model with the 0.1 tC/MWh of 'solid biomass' in the cost data.",
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            "usd_to_eur": {
+              "default": 1.09,
+              "description": "Conversion from 2010 USD to the currency year of the cost data. 1.09 gives EUR2025, the currency year of technology-data: 2010 exchange rate (1.3257 USD/EUR) and 44.4 % inflation from 2010 to 2025 (Eurostat HICP for the EEA, as in technology-data).",
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            "supply_chain_cost": {
+              "default": 0.0,
+              "description": "Cost added to all tiers for processing and transport to Europe (currency/MWh).",
               "minimum": 0,
               "type": "number"
             }
@@ -15195,7 +15351,7 @@
             },
             "upstream_emissions_factor": {
               "default": 0.1,
-              "description": "Upstream emissions of solid biomass imports.",
+              "description": "Upstream emissions of solid biomass imports as a share of the CO2 content. Added to the forest-carbon emissions of `global_supply_curve`.",
               "type": "number"
             },
             "supply_curve": {
@@ -15227,6 +15383,58 @@
                 "price_increment": {
                   "default": 0.9,
                   "description": "Price increase per tier (currency/MWh). 0.9 EUR/MWh corresponds to 0.25 EUR/GJ.",
+                  "minimum": 0,
+                  "type": "number"
+                }
+              }
+            },
+            "global_supply_curve": {
+              "description": "Configuration for `sector.solid_biomass_import.global_supply_curve` settings.",
+              "properties": {
+                "enable": {
+                  "default": false,
+                  "description": "Use a share of a world supply curve for woody biomass, with forest-carbon emissions per tier. Not available with perfect foresight.",
+                  "type": "boolean"
+                },
+                "file": {
+                  "default": "data/gtm_biomass/import_supply_curves.csv",
+                  "description": "CSV file with the world supply outside Europe by option, year and tier (million m3/a, 2010 USD/m3, tCO2/m3).",
+                  "type": "string"
+                },
+                "option": {
+                  "default": "pooled_no_credit",
+                  "description": "Supply curve in `file`. `low_start`: scenarios with low biomass demand in 2020, more forest carbon than without bioenergy (negative emissions). `high_start`: scenarios with high demand in 2020, less forest carbon (positive emissions). `pooled`: both, the cheap tiers from `low_start` and the expensive ones from `high_start`. `low_start_no_credit` and `pooled_no_credit` set negative emissions to zero.",
+                  "type": "string"
+                },
+                "import_share": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "additionalProperties": {
+                        "type": "number"
+                      },
+                      "type": "object"
+                    }
+                  ],
+                  "description": "Share of the world supply outside Europe available for import, as a single value or per planning horizon. Zero disables imports in that horizon. Horizons between the given years are interpolated."
+                },
+                "energy_density": {
+                  "default": 2.4,
+                  "description": "Energy content of wood (MWh_LHV per solid m3). 2.4 matches the 0.243 tC/m3 of the Global Timber Model with the 0.1 tC/MWh of 'solid biomass' in the cost data.",
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                "usd_to_eur": {
+                  "default": 1.09,
+                  "description": "Conversion from 2010 USD to the currency year of the cost data. 1.09 gives EUR2025, the currency year of technology-data: 2010 exchange rate (1.3257 USD/EUR) and 44.4 % inflation from 2010 to 2025 (Eurostat HICP for the EEA, as in technology-data).",
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                "supply_chain_cost": {
+                  "default": 0.0,
+                  "description": "Cost added to all tiers for processing and transport to Europe (currency/MWh).",
                   "minimum": 0,
                   "type": "number"
                 }
